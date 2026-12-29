@@ -82,6 +82,21 @@ class PcapHunterTest(unittest.TestCase):
         a = analyse(ms.pcap([(0, ms.tcp(ms.PC, 5000, ms.C2, 443, ms.SYN)[14:])], link=101))
         self.assertEqual(a.protocols["TCP"], 1)
 
+    def test_site_name_split_over_two_packets(self):
+        hello = ms.client_hello("www.example.test", key_share=1200)
+        first, second = (ms.tcp(ms.PC, 5000, ms.C2, 443, ms.PUSH, part) for part in (hello[:1000], hello[1000:]))
+        other = ms.tcp(ms.PC, 5001, ms.C2, 443, ms.PUSH, ms.client_hello("other.example.test"))
+        a = analyse(ms.pcap([(0, first), (1, other), (2, second)]))
+        self.assertEqual(a.sites, {"www.example.test": 1, "other.example.test": 1})
+        self.assertEqual(a.hello, {})
+        self.assertEqual(analyse(ms.pcap([(0, first), (1, first), (2, second)])).sites, {"www.example.test": 1})
+
+    def test_unfinished_hello_is_dropped(self):
+        packets = [(0, ms.tcp(ms.PC, 5000, ms.C2, 443, ms.PUSH, b"\x16\x03\x01\xff\xff\x01" + bytes(1000)))]
+        packets += [(i, ms.tcp(ms.PC, 5000, ms.C2, 443, ms.PUSH, bytes(1000))) for i in range(1, 30)]
+        a = analyse(ms.pcap(packets))
+        self.assertEqual((a.sites, a.hello), ({}, {}))
+
     def test_unsupported_capture_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "wifi.pcap"

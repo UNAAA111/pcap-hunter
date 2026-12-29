@@ -272,6 +272,7 @@ class Analyzer:
         self.dns_count = Counter()
         self.names = {}                          # ip -> name from DNS
         self.sites = Counter()                   # HTTP hosts and TLS server names
+        self.hello = {}                          # flow -> TLS hello that is not complete yet
         self.arp = defaultdict(dict)             # ip -> {mac: first time}
         self.logins = {}                         # (src, dst, port, text) -> first time
 
@@ -348,7 +349,7 @@ class Analyzer:
                     login = f"HTTP Basic login as '{user}'"
                 except binascii.Error:
                     pass
-        elif name := tls_server_name(p.payload):
+        elif name := self.see_hello(p):
             self.sites[name] += 1
         elif p.dport in (21, 110):
             match = LOGIN.match(p.payload)
@@ -359,6 +360,21 @@ class Analyzer:
             login = "Telnet session"
         if login:
             self.logins.setdefault((p.src, p.dst, p.dport, login), p.time)
+
+    def see_hello(self, p):
+        """Server name from a TLS hello. Browsers often need two packets for one, because of large post-quantum keys."""
+        flow = (p.src, p.sport, p.dst, p.dport)
+        waiting = self.hello.pop(flow, b"")
+        if p.payload[0] == 0x16 and p.payload[5:6] == b"\x01":
+            data = p.payload
+        elif waiting:
+            data = waiting + p.payload
+        else:
+            return None
+        name = tls_server_name(data)
+        if not name and len(data) < min(5 + int.from_bytes(data[3:5], "big"), 1 << 14):
+            self.hello[flow] = data
+        return name
 
     def label(self, ip):
         return f"{ip} ({self.names[ip]})" if ip in self.names else ip

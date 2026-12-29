@@ -52,10 +52,10 @@ def dns(name, answer=None):
     return struct.pack(">6H", 1, 0x8180, 1, 1, 0, 0) + question + struct.pack(">HHHIH", 0xC00C, 1, 1, 60, 4) + socket.inet_aton(answer)
 
 
-def client_hello(name):
+def client_hello(name, key_share=0):
     name = name.encode()
     sni = struct.pack(">HHHBH", 0, len(name) + 5, len(name) + 3, 0, len(name)) + name
-    extensions = struct.pack(">HH", 0x0017, 0) + sni
+    extensions = struct.pack(">HH", 0x0033, key_share) + bytes(key_share) + sni
     body = b"\x03\x03" + bytes(32) + b"\0" + b"\0\x02\x13\x01" + b"\x01\0" + struct.pack(">H", len(extensions)) + extensions
     return b"\x16\x03\x01" + struct.pack(">H", len(body) + 4) + b"\x01" + len(body).to_bytes(3, "big") + body
 
