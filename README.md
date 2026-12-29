@@ -44,7 +44,7 @@ Limits can be changed with `--scan-ports`, `--beacon-count` and `--exfil-mb`.
 
 ## Limits
 
-- TCP streams are not reassembled, so a request split over several packets can be missed.
+- TCP streams are not fully reassembled. A TLS hello split over several packets is joined in arrival order, but a split HTTP request can be missed.
 - Wi-Fi monitor mode captures are not supported. The tool warns about packets it had to skip.
 - Beacons that keep one connection open, or use UDP or QUIC, are not detected.
 - The tests use synthetic captures. Compare results with Wireshark before relying on them.
